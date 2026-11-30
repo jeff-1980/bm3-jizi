@@ -73,6 +73,13 @@ def test_tcn_glu_and_add_param_parity():
     assert m_ng(x).shape == (2, 2)
 
 
+def test_s4d_forward_cpu():
+    m = build_v2_model("s4d", n_classes=2, device="cpu")
+    x = torch.randn(2, 1, 2048)
+    out = m(x)
+    assert out.shape == (2, 2) and torch.isfinite(out).all()
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="Mamba CUDA kernels require GPU")
 @pytest.mark.parametrize("arm", ["mamba1_frozen", "mamba2_frozen"])
 def test_mamba12_bitwise_freeze_probe(arm):

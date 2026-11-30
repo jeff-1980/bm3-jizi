@@ -21,7 +21,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
-from mamba_ssm.modules.mamba3 import Mamba3, heavy_tail_activation
+from mamba_ssm.modules.mamba3 import Mamba3
+try:
+    from mamba_ssm.modules.mamba3 import heavy_tail_activation
+except ImportError:
+    def heavy_tail_activation(x):
+        return F.softplus(x) + (1.0 - math.log(2.0))
 from mamba_ssm.ops.triton.mamba3.mamba3_siso_combined import mamba3_siso_combined
 
 

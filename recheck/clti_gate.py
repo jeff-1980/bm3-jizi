@@ -23,7 +23,12 @@ from einops import rearrange
 SRC = __import__("os").environ.get("P9_HARNESS_DIR") or str(__import__("pathlib").Path(__file__).resolve().parents[1])  # repository root holds xjtu_noisy_harness.py
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
-from mamba_ssm.modules.mamba3 import heavy_tail_activation
+import math
+try:
+    from mamba_ssm.modules.mamba3 import heavy_tail_activation
+except ImportError:
+    def heavy_tail_activation(x):
+        return F.softplus(x) + (1.0 - math.log(2.0))
 from mamba_ssm.ops.triton.mamba3.mamba3_siso_combined import mamba3_siso_combined
 from layered_freeze import LayeredFrozenMamba3
 
