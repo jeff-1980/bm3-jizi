@@ -150,6 +150,22 @@ def run_phase_dual_protocol(datasets: list[str], seeds: list[int], out_dir: Path
         for protocol in ("common_recipe", "per_arm_tuned"):
             for snr in (0.0, -6.0):
                 for arm in arms:
+                    # For per_arm_tuned, tune LR once on seed=0 via source-domain val, then lock for seeds 1..4
+                    locked_lr: float | None = None
+                    if protocol == "per_arm_tuned" and jsonl_path.exists():
+                        for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+                            if not line.strip():
+                                continue
+                            r0 = json.loads(line)
+                            if (
+                                r0.get("dataset") == sp.name
+                                and r0.get("protocol") == "per_arm_tuned"
+                                and r0.get("arm") == arm
+                                and r0.get("eval_snr_db") == snr
+                                and r0.get("seed") == seeds[0]
+                            ):
+                                locked_lr = float(r0["lr"])
+                                break
                     for seed in seeds:
                         probe = {
                             "dataset": sp.name, "arm": arm, "protocol": protocol,
@@ -158,13 +174,17 @@ def run_phase_dual_protocol(datasets: list[str], seeds: list[int], out_dir: Path
                         }
                         if _cell_key(probe) in done:
                             continue
+                        lrs_to_try = (locked_lr,) if (protocol == "per_arm_tuned" and locked_lr is not None) else DEFAULT_CFG.tuned_lrs
                         rec = run_cell(
                             split=sp, arm=arm, seed=seed, protocol=protocol,
                             train_noise_type="awgn", train_snr_db=snr,
                             eval_noise_type="awgn", eval_snr_db=snr,
+                            tuned_lrs=lrs_to_try,
                         )
+                        if protocol == "per_arm_tuned" and locked_lr is None:
+                            locked_lr = float(rec["lr"])
                         _append_jsonl(jsonl_path, rec)
-                        print(f"[P2] {sp.name} | {protocol} | {arm} | {snr}dB | s{seed} | F1={rec['final_test_macro_f1']:.2f} | lr={rec['lr']}")
+                        print(f"[P2] {sp.name} | {protocol} | {arm} | {snr}dB | s{seed} | F1={rec['final_test_macro_f1']:.2f} | lr={rec['lr']} | loss={rec['final_train_loss']:.4f}")
 
 
 def run_phase_cross_arch(datasets: list[str], seeds: list[int], protocol: str, out_dir: Path) -> None:
