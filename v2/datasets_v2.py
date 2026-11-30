@@ -137,7 +137,7 @@ def load_xjtu_split(root: str, direction: str = "fwd") -> BearingSplit:
     c3_bearings = ["Bearing3_1", "Bearing3_3", "Bearing3_4", "Bearing3_5"]
 
     def _build(cond: str, bearings: list[str]) -> SimpleBearingDataset:
-        ds = XJTUDataset(root, conditions=[cond], bearing_filter=bearings)
+        ds = XJTUDataset(root, bearings=bearings)
         # Reconstruct per-window bearing tag if present, else condition tag
         b_tags = getattr(ds, "_bearing", None) or getattr(ds, "_bearings", None)
         if b_tags is None or len(b_tags) != len(ds._labels):
@@ -322,8 +322,23 @@ def load_seu_split(
                     if cname in os.path.basename(p).lower() and cond_tag in os.path.basename(p).lower()
                 ]
                 assert hits, f"SEU CSV missing for class={cname}, cond={cond_tag} under {root}"
-                # SEU CSVs have 16 header lines; vibration channel is column 1 (0-indexed)
-                arr = np.loadtxt(hits[0], delimiter="\t", skiprows=16, usecols=(1,), dtype=np.float32)
+                # Robustly parse SEU CSVs (comma or tab delimited; skip metadata header lines)
+                vals = []
+                with open(hits[0], "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        s = line.strip()
+                        if not s:
+                            continue
+                        parts = s.split(",") if "," in s else s.split("\t")
+                        if len(parts) < 2:
+                            parts = s.split()
+                        if len(parts) < 2:
+                            continue
+                        try:
+                            vals.append(float(parts[1]))
+                        except ValueError:
+                            continue
+                arr = np.asarray(vals, dtype=np.float32)
                 k = len(arr) // window
                 ws = arr[: k * window].reshape(k, window)
                 for w in ws:
