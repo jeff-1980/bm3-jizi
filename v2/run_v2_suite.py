@@ -91,6 +91,13 @@ def run_phase_g1(datasets: list[str], out_dir: Path) -> None:
         scores_by_snr = {0.0: [], -6.0: []}
 
         for snr in (0.0, -6.0):
+            # Early-exit: if 0 dB already failed the G1 learnability margin, skip -6 dB
+            if snr == -6.0:
+                all_recs_0 = [json.loads(l) for l in jsonl_path.read_text(encoding="utf-8").splitlines() if l.strip()] if jsonl_path.exists() else []
+                m0_now = max([r["final_test_macro_f1"] for r in all_recs_0 if r["dataset"] == sp.name and r["eval_snr_db"] == 0.0], default=0.0)
+                if (m0_now - floor_pct) < DEFAULT_CFG.g1_margin_0db_pp:
+                    print(f"[G1 EARLY-EXIT] {sp.name}: 0 dB best_F1={m0_now:.2f}% (margin {m0_now - floor_pct:.2f} pp < {DEFAULT_CFG.g1_margin_0db_pp} pp); skipping -6 dB")
+                    break
             for arm in ("bm3", "s4d"):
                 probe = {
                     "dataset": sp.name, "arm": arm, "protocol": "common_recipe",
